@@ -11,6 +11,7 @@ needs kwin-wayland, qt6-wayland, dbus-daemon and python3-pyqt6.
 Plasma's clipboard is part of the panel, which does not run here. So nobody tests that the old content comes back.
 """
 import json, os, pathlib, re, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time, unittest
+from unittest import mock
 
 PATIENCE = 15  # seconds, only used up if something is broken
 SCREEN = (1280, 800)
@@ -18,7 +19,7 @@ MEMORY_LIMIT = 40  # MB, from AGENTS.md
 SOCKET = "rusty-emoji-test"
 
 # From linux/input-event-codes.h
-KEYS = {"esc": 1, "backspace": 14, "enter": 28, "ctrl": 29, "shift": 42, "comma": 51, "space": 57, "right": 106, "down": 108}
+KEYS = {"esc": 1, "backspace": 14, "enter": 28, "ctrl": 29, "shift": 42, "comma": 51, "space": 57, "up": 103, "right": 106, "down": 108}
 for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")):
     KEYS.update({letter: first + i for i, letter in enumerate(row)})
 LEFT_BUTTON = 0x110
@@ -410,6 +411,24 @@ class SessionTest(unittest.TestCase):
         picker.wait_for_end()
         self.assertEqual(self.saved(self.config)["favorites"], ["😀"])
         self.assertEqual(self.config.with_name("config.json.broken").read_text(), "{ broken")
+
+    def test_browser_gets_dbus(self):
+        # It is hidden from Qt, but the browser behind the link needs it.
+        script, told = folder / "tools/xdg-open", folder / "browser"
+        script.parent.mkdir()
+        script.write_text(f'#!/bin/sh\necho "$DBUS_SESSION_BUS_ADDRESS $1" > {told}.new\nmv {told}.new {told}\n')
+        script.chmod(0o755)
+        bus = "unix:path=/only/for/this/test"
+        path = f"{script.parent}:{os.environ['PATH']}"
+        with mock.patch.dict(environment, PATH=path, DBUS_SESSION_BUS_ADDRESS=bus):
+            Picker(self)
+        keys.press("ctrl", "comma")
+        for key in ("up", "right", "right", "down", "enter"):
+            keys.press(key)
+        wait_until(told.exists, "a browser")
+        address, link = told.read_text().split()
+        self.assertEqual(address, bus)
+        self.assertTrue(link.startswith("https://"))
 
     def test_second_start_replaces_the_first(self):
         first = Picker(self)

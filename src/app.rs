@@ -11,7 +11,7 @@ use crate::insert::{self, Clipboard, Shortcut};
 use crate::kde::{self, Look};
 use crate::log::{Step, log, warning};
 use crate::picker::{Button, Focus, Group, Key, Modifiers, OptionRow, Picker, Position, Reaction};
-use crate::state::Store;
+use crate::state::{FontFolders, Store};
 use crate::text::Texts;
 use crate::tiles::Tiles;
 
@@ -23,6 +23,7 @@ struct App {
     kde_accent: u32,
     /// Exists after the first copy.
     clipboard: Option<Clipboard>,
+    font_folders: FontFolders,
     first_frame_done: bool,
 }
 
@@ -44,8 +45,10 @@ pub struct Folders {
     pub cache: Option<PathBuf>,
 }
 
-/// Returns where the window should open.
-pub fn start(folders: Folders, look: &Look) -> Option<Position> {
+/// Returns where the window should open, and where the interface font is.
+pub fn start(folders: Folders, look: &Look) -> (Option<Position>, String) {
+    let font_folders = FontFolders::new(folders.cache.as_deref(), &look.font);
+    let known_folders = font_folders.load();
     let tiles = Tiles::new(folders.cache, folders.home, data::LIST_HASH);
     let (store, stored) = Store::load(folders.config, folders.state);
     log!(
@@ -66,9 +69,10 @@ pub fn start(folders: Folders, look: &Look) -> Option<Position> {
         tiles,
         kde_accent: look.accent,
         clipboard: None,
+        font_folders,
         first_frame_done: false,
     }));
-    position
+    (position, known_folders)
 }
 
 /// The picked emojis and the keys that insert them.
@@ -157,7 +161,10 @@ pub fn after_first_frame() {
         warning!("the font Noto Color Emoji was not found");
         ffi::refresh();
     }
-    // Takes about 0.3 ms.
+}
+
+/// Only now, because KWin's answer can take 10 ms, and nothing else happens in the meantime.
+pub fn on_ready() {
     let allowed = insert::is_allowed();
     match &allowed {
         Ok(true) => log!("KWin allows us to insert"),
@@ -179,6 +186,15 @@ pub fn after_first_frame() {
     if !allowed {
         ffi::refresh();
     }
+}
+
+/// Where the interface font is. The next start then needs to look nowhere else.
+pub fn on_font_folders(folders: &str) {
+    with(|app| {
+        if let Err(error) = app.font_folders.save(folders) {
+            warning!("cannot save where the font is: {error}");
+        }
+    });
 }
 
 /// Runs on the main thread after a worker thread called [`ffi::wake`].

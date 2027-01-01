@@ -14,6 +14,8 @@ struct Utf8 {
 
 struct UiInit {
     Utf8 font;
+    Utf8 font_folders; // where it was the last time, one per line, or empty
+    Utf8 font_settings; // files of fontconfig, one per line, empty: all
     Utf8 screen; // the place for the window, empty: in the middle of the active screen
     int32_t x;
     int32_t y;
@@ -59,6 +61,8 @@ void ui_clear_search(); // answers with rs_on_search()
 
 // Rust, called by C++, always on the main thread.
 void rs_after_first_frame();
+// The window has the focus, or does not get it.
+void rs_on_ready();
 void rs_on_wake();
 void rs_on_focus_lost();
 // Qt::Key and Qt::KeyboardModifiers. `cell` is the focused cell, or -1 in the search field. Returns
@@ -71,6 +75,8 @@ void rs_on_search(Utf8 query, int32_t typed); // 0: changed by something else th
 void rs_on_message_seen();
 // The window has opened there, or the user has moved it there. Counted from the corner of the screen.
 void rs_on_placed(Utf8 screen, int32_t x, int32_t y, int32_t by_user);
+// To be remembered for the next start, one per line.
+void rs_on_font_folders(Utf8 folders);
 void rs_log(Utf8 text, int32_t is_warning);
 
 // Places that hold several things. Only the first three have emojis.

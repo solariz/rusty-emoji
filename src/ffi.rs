@@ -68,6 +68,8 @@ struct UiOption {
 #[repr(C)]
 struct UiInit {
     font: Utf8,
+    font_folders: Utf8,
+    font_settings: Utf8,
     screen: Utf8,
     x: i32,
     y: i32,
@@ -89,6 +91,10 @@ unsafe extern "C" {
 /// What the window needs to know before its first frame.
 pub struct Init<'a> {
     pub font: &'a str,
+    /// From [`app::on_font_folders`] of an earlier start, or empty.
+    pub font_folders: &'a str,
+    /// From [`crate::state::font_settings`]
+    pub font_settings: &'a str,
     /// Otherwise it opens in the middle of the active screen.
     pub position: Option<&'a Position>,
     /// Report more with `rs_log`.
@@ -119,6 +125,8 @@ pub struct View {
 pub fn run(init: &Init) -> i32 {
     let init = UiInit {
         font: Utf8::new(init.font),
+        font_folders: Utf8::new(init.font_folders),
+        font_settings: Utf8::new(init.font_settings),
         screen: init
             .position
             .map_or_else(Utf8::default, |position| Utf8::new(&position.screen)),
@@ -183,6 +191,17 @@ pub fn wake() {
 #[unsafe(no_mangle)]
 extern "C" fn rs_after_first_frame() {
     app::after_first_frame();
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn rs_on_ready() {
+    app::on_ready();
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn rs_on_font_folders(folders: Utf8) {
+    // SAFETY: as in `rs_on_search`.
+    app::on_font_folders(&unsafe { folders.read() });
 }
 
 #[unsafe(no_mangle)]

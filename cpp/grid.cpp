@@ -1,5 +1,6 @@
 #include "grid.h"
 
+#include "fonts.h"
 #include "paint.h"
 
 #include <QElapsedTimer>
@@ -70,6 +71,14 @@ void Grid::setCovered(bool covered)
     m_covered = covered;
     m_top = qMin(m_top, lastTop());
     update();
+}
+
+void Grid::needKaomojiFonts() const
+{
+    for (int cell = 0; cell < cellCount(); ++cell) {
+        if (rs_is_kaomoji(GroupGrid, uint32_t(cell)))
+            needFonts(toQString(rs_image_text(GroupGrid, uint32_t(cell))));
+    }
 }
 
 void Grid::showKaomoji()
@@ -175,6 +184,7 @@ bool Grid::event(QEvent *event)
     const auto *help = static_cast<QHelpEvent *>(event);
     const int cell = cellAt(help->pos());
     const QString name = cell < 0 ? QString() : toQString(rs_tooltip(GroupGrid, uint32_t(cell)));
+    needFonts(name);
     if (name.isEmpty())
         QToolTip::hideText();
     else
@@ -255,8 +265,9 @@ void Grid::paintCells(QPainter &painter, const QRect &area, int first, int end)
         if (m_wide) {
             painter.setFont(textFont);
             painter.setPen(background == BoxColor ? TextColor : textOn(background));
-            painter.drawText(rect.adjusted(10, 0, -10, 0), Qt::AlignVCenter | Qt::AlignLeft,
-                             toQString(rs_image_text(GroupGrid, uint32_t(cell))));
+            const QString text = toQString(rs_image_text(GroupGrid, uint32_t(cell)));
+            needFonts(text);
+            painter.drawText(rect.adjusted(10, 0, -10, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
         } else if (m_showsKaomoji || !rs_is_kaomoji(GroupGrid, uint32_t(cell))) {
             drawEmoji(painter, GroupGrid, uint32_t(cell), rect.adjusted(inset, inset, -inset, -inset), pixels);
         }

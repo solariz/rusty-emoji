@@ -1,4 +1,5 @@
 #include "ffi.h"
+#include "fonts.h"
 #include "grid.h"
 #include "mover.h"
 #include "paint.h"
@@ -20,9 +21,6 @@
 #ifdef RUSTY_EMOJI_BENCH
 #include <cstdio>
 #endif
-
-// From fontconfig.h
-extern "C" int FcInit(void);
 
 namespace {
 
@@ -69,6 +67,7 @@ public:
         // Comes before textChanged, and only if the user has typed.
         connect(&m_search, &QLineEdit::textEdited, this, [this] { m_typed = true; });
         connect(&m_search, &QLineEdit::textChanged, this, [this](const QString &text) {
+            needFonts(text);
             rs_on_search(toUtf8(text.toUtf8()), std::exchange(m_typed, false));
         });
         m_search.setFocus();
@@ -114,9 +113,11 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         QPainter painter(this);
-        if (m_shadow.isNull() || m_shadow.devicePixelRatio() != devicePixelRatio())
-            m_shadow = makeShadow(size(), ShadowMargin, BoxRadius, devicePixelRatio());
-        painter.drawImage(0, 0, m_shadow);
+        const qreal scale = devicePixelRatio();
+        if (m_shadow.isNull() || m_shadowScale != scale)
+            m_shadow = makeShadow(size(), ShadowMargin, BoxRadius, scale);
+        m_shadowScale = scale;
+        paintShadow(painter, m_shadow, size(), scale);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(BorderColor);
         painter.setBrush(BoxColor);
@@ -133,7 +134,7 @@ protected:
                 m_frameSent = true;
                 becomeReady();
                 // Normally the focus comes first.
-                QTimer::singleShot(200, this, [this] { loadKaomoji(); });
+                QTimer::singleShot(200, this, [this] { workInBackground(); });
             }, Qt::QueuedConnection);
             if (isVerbose())
                 say(QStringLiteral("first paint, scale %1").arg(devicePixelRatio()));
@@ -155,6 +156,9 @@ protected:
         }
         if (event->type() == QEvent::KeyPress)
             return handleKey(*static_cast<QKeyEvent *>(event), object == &m_grid, object == &m_settings);
+        // What an input method shows before the text is complete.
+        if (event->type() == QEvent::InputMethod)
+            needFonts(static_cast<QInputMethodEvent *>(event)->preeditString());
         if (event->type() == QEvent::KeyRelease) {
             const auto *key = static_cast<QKeyEvent *>(event);
             if (key->key() == Qt::Key_Shift && !key->isAutoRepeat())
@@ -307,7 +311,7 @@ private:
             m_settings.takeFocus();
         m_settings.refresh();
         m_tabs.refresh();
-        if (m_kaomojiLoaded)
+        if (m_isComplete)
             warmUp();
         m_gear.update();
         m_search.update();
@@ -331,32 +335,39 @@ private:
         m_isReady = true;
         if (isVerbose())
             say(QStringLiteral("+++ App ready to use +++"));
-        loadKaomoji();
+        workInBackground();
     }
 
-    // Kaomoji wait until everything else is there and the window has the focus.
-    void loadKaomoji()
+    // Kaomoji, and whatever else waits until the window takes keys.
+    void workInBackground()
     {
-        if (m_kaomojiLoaded)
+        if (m_isComplete)
             return;
-        m_kaomojiLoaded = true;
-        m_grid.showKaomoji();
+        m_isComplete = true;
+        rs_on_ready();
+        allowMoreFonts();
+        m_grid.needKaomojiFonts();
         warmUp();
+        whenFontsAreReady([this] { m_grid.showKaomoji(); });
     }
 
     // They need many fonts. Loading them only when their tab opens would stall it, so we do it in small
     // steps whenever there is nothing else to do. Does nothing if kaomoji are turned off.
     void warmUp()
     {
-        if (m_warmed || !rs_is_kaomoji(GroupTabs, rs_count(GroupTabs) - 1))
+        if (m_isWarming || !rs_is_kaomoji(GroupTabs, rs_count(GroupTabs) - 1))
             return;
-        m_warmed = 1;
+        m_isWarming = true;
         if (isVerbose())
             say(QStringLiteral("Preloading tab contents..."));
-        if (!m_grid.warmUp(0))
-            return;
+        constexpr int Limit = 100; // own lists can be long
+        for (int i = 0; i < Limit; ++i) {
+            const QString text = toQString(rs_kaomoji(uint32_t(i)));
+            if (text.isEmpty())
+                break;
+            needFonts(text);
+        }
         connect(&m_warmUp, &QTimer::timeout, this, [this] {
-            constexpr int Limit = 100; // own lists can be long
             QElapsedTimer timer;
             timer.start();
             if (m_warmed < Limit && m_grid.warmUp(m_warmed)) {
@@ -370,7 +381,7 @@ private:
                         .arg(m_warmed)
                         .arg(double(m_slowest) / 1e6, 0, 'f', 2));
         });
-        m_warmUp.start(0);
+        whenFontsAreReady([this] { m_warmUp.start(0); });
     }
 
     // They change with the language.
@@ -406,13 +417,15 @@ private:
     SettingsPanel m_settings;
     MessageBubble m_bubble; // the last one is on top
     QImage m_shadow;
+    qreal m_shadowScale = 0;
     QColor m_accent = accentColor();
     int m_tab = -1;
     bool m_typed = false;
     QTimer m_warmUp;
     bool m_frameSent = false;
     bool m_isReady = false;
-    bool m_kaomojiLoaded = false;
+    bool m_isComplete = false;
+    bool m_isWarming = false;
     int m_warmed = 0; // this many kaomoji have their fonts
     qint64 m_slowest = 0; // in ns
     bool m_painted = false;
@@ -516,8 +529,12 @@ int32_t ui_run(const UiInit *init)
     // Keeps KDE's theme plugin and its libraries out, which would nearly triple the launch time.
     QApplication::setDesktopSettingsAware(false);
     QApplication::setStyle(QStringLiteral("Fusion"));
+    hideDBus();
     // Takes several ms and would otherwise follow Qt's own start.
-    std::thread fonts([] { FcInit(); });
+    std::thread fonts([family = toQString(init->font).toUtf8(), folders = toQString(init->font_folders).toUtf8(),
+                       settings = toQString(init->font_settings).toUtf8()] {
+        loadInterfaceFont(family, folders, settings);
+    });
     // Never destroyed: Qt ends its threads then, and hangs if the compositor sends something at that moment.
     // The emoji would be lost and the program would stay. See ui_exit().
     new Application(argc, argv);

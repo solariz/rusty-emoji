@@ -27,6 +27,7 @@ public:
     // Something floats over the last row. Scrolling then goes one row further, so that nothing stays hidden.
     void setCovered(bool covered);
     // The first frame leaves kaomoji out, because finding their fonts can take longer than all the rest.
+    void needKaomojiFonts() const;
     void showKaomoji();
     // Loads the fonts of one kaomoji, which can take a few ms. Returns false if there is none.
     bool warmUp(int kaomoji) const;

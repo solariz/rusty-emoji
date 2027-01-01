@@ -29,7 +29,7 @@ What `rusty-emoji` does and how it behaves. [AGENTS.md](AGENTS.md) holds the wor
 | Message | Floats over the last row: the collected emojis, or a short message that disappears after 1.5 s. A missing emoji font, or a missing permission to insert (section 7), is shown all the time. Clicks go through it. Meanwhile the grid scrolls one row further, so that nothing stays hidden |
 
 The picker opens on the first tab, or on smileys if that one is empty. Tooltips show the emoji's English name. Screen readers
-are told the emoji, tab, setting or message that has changed.
+cannot read the window, see section 8.
 
 **Colours and font:** the accent colour comes from `~/.config/kdeglobals`: `[General] AccentColor`, else `[Colors:Selection]
 BackgroundNormal`, else `#5294e2`. The font is the family in `[General] font`, else Noto Sans. All other colours are fixed.
@@ -124,6 +124,7 @@ Lower rank comes first, equal ranks keep the order of the data:
 | `$XDG_CONFIG_HOME/rusty-emoji/kaomoji.json` | Own kaomoji, optional |
 | `$XDG_STATE_HOME/rusty-emoji/recent.json` | Last used |
 | `$XDG_CACHE_HOME/rusty-emoji/tiles-<px>.bin` | Emoji images, can be deleted at any time |
+| `$XDG_CACHE_HOME/rusty-emoji/font-folders.txt` | Where the interface font is, can be deleted at any time. Looked up again after 7 days |
 
 | Key | Default | Allowed |
 |---|---|---|
@@ -177,8 +178,8 @@ X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input
    there before.
 5. If nothing has read it after 1 second, continue as below, so that the user can paste by hand.
 
-We ask for the permission right after the first frame. If it is missing although "Insert directly" is on, a message says so
-before the first pick. The warning in the terminal also names the two lines with the real path, and how to install them.
+We ask for the permission as soon as the window takes keys. If it is missing although "Insert directly" is on, a message
+says so before the first pick. The warning in the terminal also names the two lines with the real path, and how to install them.
 
 **Without permission, or if the emoji is only copied:** put the text on the clipboard without the mark. When the picker
 closes, wait until it has been read, 1 second at most, and then until nobody has asked for 50 ms. This needs a clipboard
@@ -193,9 +194,19 @@ are kaomoji among them: their cells are filled once the window has the focus, be
 
 | Before the first frame | After it |
 |---|---|
-| Settings, lists, accent colour and font | Once the window has the focus: kaomoji, and their fonts in small steps, only if they are on |
+| Settings, lists, accent colour and font | Once the window has the focus: KWin's permission, then kaomoji, and their fonts in small steps, only if they are on |
 | Qt and the window | The remaining emoji images, if the image file is missing or outdated |
 | The visible emoji images | Search index, at the first key press |
+
+Qt starts without D-Bus, because it waits there for answers that mainly serve screen readers, which takes about 3 ms or
+more. So screen readers cannot read the window. Only if `QT_IM_MODULE` or `QT_IM_MODULES` names IBus or Fcitx, D-Bus stays,
+because they need it. The browser behind the link on the about page gets D-Bus as usual.
+
+Qt gets only the interface font. Of fontconfig's settings in `/etc/fonts/conf.d`, only those that matter for a single
+font are read, so not 30 to 49 and 60 to 69, unless a `FONTCONFIG_` variable names other files. If a text has characters
+that it lacks, a thread looks for the fonts that Qt would take, and Qt gets these too. Until then, which takes about 50
+ms, such characters are empty boxes. If the interface font is not installed, or has no Latin letters, Qt gets all fonts
+at once.
 
 ## 9. Emoji images
 

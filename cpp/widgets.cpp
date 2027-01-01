@@ -1,5 +1,6 @@
 #include "widgets.h"
 
+#include "fonts.h"
 #include "paint.h"
 
 #include <QHelpEvent>
@@ -322,7 +323,9 @@ int MessageBubble::itemWidth(uint32_t index) const
     constexpr int gap = 3;
     if (!rs_is_kaomoji(GroupCollected, index))
         return EmojiSize + gap;
-    return fontMetrics().horizontalAdvance(shortened(toQString(rs_image_text(GroupCollected, index)))) + 2 * gap;
+    const QString text = shortened(toQString(rs_image_text(GroupCollected, index)));
+    needFonts(text);
+    return fontMetrics().horizontalAdvance(text) + 2 * gap;
 }
 
 void MessageBubble::refresh(const QRect &area)
