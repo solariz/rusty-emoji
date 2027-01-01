@@ -92,7 +92,7 @@ fn main() {
         eprintln!("rusty-emoji: cannot insert: {error}");
     }
     log!("end, exit code {code}");
-    exit(code);
+    ffi::exit(code);
 }
 
 fn describe_system() {
