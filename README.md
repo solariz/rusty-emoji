@@ -123,6 +123,7 @@ what you search for. After `+++ App ready to use +++`, everything else happens i
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
+tests/session.py                                 # uses the installed program in a hidden KWin
 tools/launch.py 20 target/release/rusty-emoji    # launch time and memory
 ```
 

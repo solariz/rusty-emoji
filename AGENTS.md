@@ -86,17 +86,25 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo fmt --check
 ```
 
-Window, focus, dragging and inserting need a real Plasma session, or a separate `kwin_wayland --virtual`.
+Window, focus and inserting are tested in a KWin of its own, without showing a window. Install the program first, and see
+the top of the file for what it needs. Dragging and Plasma's clipboard still need a real Plasma session.
 
-GitHub runs them for every push, on all Ubuntu releases that get a package: [.github/workflows/build.yml](.github/workflows/build.yml).
+```sh
+tests/session.py
+```
+
+GitHub runs all of them for every push and once a week, on all Ubuntu releases that get a package, and looks for known
+security holes in our crates: [.github/workflows/build.yml](.github/workflows/build.yml).
 
 ## Releases
 
-1. Set the version in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and commit both.
-2. Push a tag with the same version, for example `v0.2.0`. With a hyphen, such as `v0.2.0-rc.1`, it is a pre-release.
+Set the version in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and bring both to `main`. That is all: a version
+that has no tag yet is a release. With a hyphen, such as `0.2.0-rc.1`, it is a pre-release. Never create the tag by hand,
+or GitHub takes the version as published.
 
-If all checks pass, GitHub publishes the packages, the archive and their checksums. For a new Ubuntu release, add its
-container to both lists in the workflow. The archive comes from the oldest one, because newer systems can run it too.
+If all checks pass, GitHub creates the tag and publishes the packages, the archive and their checksums. For a new Ubuntu
+release, add its container to both lists in the workflow. The archive comes from the oldest one, because newer systems can
+run it too.
 
 ## Traps
 
