@@ -4,7 +4,7 @@
 #     packaging/build-deb.sh
 #
 # Needs dpkg-dev and python3 on top of what the program itself needs. The package names come from this
-# system's libraries, so build it on the release it is meant for. DEBFULLNAME and DEBEMAIL set the
+# system's libraries, so build it on the oldest release it is meant for. DEBFULLNAME and DEBEMAIL set the
 # maintainer.
 set -eu
 umask 022

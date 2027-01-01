@@ -47,13 +47,13 @@ The first build downloads the Rust libraries, so it needs a network connection.
 
 ## Installing
 
-Each [release](https://github.com/solariz/rusty-emoji/releases) has packages for Ubuntu 26.04 and 26.10, and an archive
-for other systems, all for x86-64. KDE's window manager lets a program insert text only if it is registered, which both do.
+Each [release](https://github.com/solariz/rusty-emoji/releases) has a package for Ubuntu 26.04 and later, and an archive
+for other systems, both for x86-64. KDE's window manager lets a program insert text only if it is registered, which both do.
 
 **As a package**, for all users:
 
 ```sh
-sudo apt install ./rusty-emoji_*_ubuntu26.10_amd64.deb
+sudo apt install ./rusty-emoji_*_amd64.deb
 ```
 
 **From the archive**, only for you and without root. It needs Qt 6.10, LayerShellQt and the emoji font from your
