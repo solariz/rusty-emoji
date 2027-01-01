@@ -1,0 +1,67 @@
+# Private reference material
+/reference/
+
+# Build results (Cargo.lock stays tracked, because this is an application)
+/target/
+/dist/
+
+# Made by tools
+__pycache__/
+perf.data*
+
+# Personal Notes and reviews
+AUDIT.md
+TODO.md
+
+# Editors and desktops
+.idea/
+.vscode/
+*.swp
+*~
+.directory
+
+# Rust
+**/*.rs.bk
+*.pdb
+
+# Qt / C++ generated
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.moc
+*.qmlc
+*.jsc
+*.qm
+*.prl
+*.qmlls.ini
+*_plugin_import.cpp
+*_qmlcache.qrc
+
+# Qt Creator / user files
+*.pro.user*
+*.qbs.user*
+*.qmlproject.user*
+CMakeLists.txt.user*
+*creator.user*
+*.autosave
+
+# Build / intermediate (if not already under /target or /dist)
+build/
+.qmake.cache
+.qmake.stash
+compile_commands.json
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile*
+object_script.*
+
+# Objects / libs (if any C++ is compiled outside Cargo)
+*.o
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=rusty-emoji
+GenericName=Emoji Picker
+GenericName[de]=Emoji-Auswahl
+Comment=Pick an emoji and insert it into the current window
+Comment[de]=Emoji auswählen und in das aktuelle Fenster einfügen
+Exec=/usr/bin/rusty-emoji
+Icon=face-smile
+Categories=Utility;
+Keywords=emoji;smiley;kaomoji;
+StartupNotify=false
+X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input

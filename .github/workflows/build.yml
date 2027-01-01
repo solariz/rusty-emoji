@@ -1,0 +1,136 @@
+# Checks every push and builds the packages. A tag such as v0.2.0 also publishes them as a release.
+# The actions are fixed to a commit, because a tag can be moved to other code.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build on Ubuntu ${{ matrix.ubuntu }}
+    runs-on: ubuntu-latest
+    container: ubuntu:${{ matrix.ubuntu }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          # The oldest one also makes the archive, because newer systems can run it too.
+          - ubuntu: "26.04"
+            archive: true
+          - ubuntu: "26.10"
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # The packages of Ubuntu are too old. Must not be older than rust-version in Cargo.toml.
+      RUST: "1.101.0"
+      RUSTUP_HOME: /opt/rustup
+      CARGO_HOME: /opt/cargo
+    steps:
+      - name: Install what the build needs
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git g++ pkgconf qt6-base-dev \
+            liblayershellqtinterface-dev fonts-noto-color-emoji dpkg-dev python3 rustup
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compare the tag with the version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - name: cargo test
+        # A test needs files that we may not read. Root may read everything, unless we take that away.
+        run: setpriv --bounding-set=-dac_override,-dac_read_search cargo test --locked
+
+      - run: packaging/build-deb.sh
+      - if: matrix.archive
+        run: packaging/build-tar.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ubuntu-${{ matrix.ubuntu }}
+          path: dist/*
+          if-no-files-found: error
+
+  # On a fresh system, so that a missing dependency shows up.
+  install:
+    name: Install on Ubuntu ${{ matrix.ubuntu }}
+    needs: build
+    runs-on: ubuntu-latest
+    container: ubuntu:${{ matrix.ubuntu }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        ubuntu: ["26.04", "26.10"]
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # Otherwise a function that a library lacks would show up only when it is called.
+      LD_BIND_NOW: "1"
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ubuntu-*
+          path: dist
+          merge-multiple: true
+
+      - name: Install the package and start it
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ./dist/rusty-emoji_*_ubuntu${{ matrix.ubuntu }}_*.deb
+          rusty-emoji --version
+          grep -q "Kevin Fischer" /usr/share/doc/rusty-emoji/copyright
+
+      - name: Unpack the archive and start it
+        run: |
+          tar -xzf dist/rusty-emoji-*.tar.gz
+          cd rusty-emoji-*/
+          ./rusty-emoji --version
+          grep -q "Kevin Fischer" THIRD-PARTY-LICENCES.txt
+
+  release:
+    name: Publish the release
+    if: github.ref_type == 'tag'
+    needs: [build, install]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ubuntu-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          options=(--verify-tag --generate-notes --title "rusty-emoji ${GITHUB_REF_NAME#v}")
+          if [[ $GITHUB_REF_NAME == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${options[@]}" -- *
