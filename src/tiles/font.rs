@@ -7,13 +7,11 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use fast_image_resize as fir;
+use harfrust::font::glyph::bitmap::{BitmapSource, Pixels, Strike};
+use harfrust::{Buffer, GlyphId, ShapeOptions, ShaperFont, shape};
 use memmap2::Mmap;
-use rustybuzz::ttf_parser::{GlyphId, RasterGlyphImage, RasterImageFormat, Tag};
-use rustybuzz::{Face, UnicodeBuffer};
 
 const FILE_NAME: &str = "NotoColorEmoji.ttf";
-/// The size of the images in the font.
-const STRIKE: u16 = 136;
 /// Stops at links that point back to a parent folder.
 const MAX_DEPTH: u32 = 8;
 
@@ -43,7 +41,7 @@ impl FontId {
 
 pub struct Font {
     id: FontId,
-    face: Face<'static>,
+    font: harfrust::Font,
 }
 
 impl Font {
@@ -60,11 +58,12 @@ impl Font {
     }
 
     fn newest(paths: &[PathBuf]) -> Option<Self> {
-        let newest = paths
+        let mut fonts: Vec<_> = paths
             .iter()
             .filter_map(|path| Some((revision(path)?, path)))
-            .max_by_key(|(revision, _)| *revision)?;
-        Self::open(newest.1)
+            .collect();
+        fonts.sort_by_key(|(revision, _)| *revision);
+        fonts.iter().rev().find_map(|(_, path)| Self::open(path))
     }
 
     fn open(path: &Path) -> Option<Self> {
@@ -72,8 +71,16 @@ impl Font {
         let id = FontId::new(path, &file.metadata().ok()?).ok()?;
         // The font is used until the program ends, also by threads, so it is never unmapped.
         let data: &'static Mmap = Box::leak(Box::new(map(&file).ok()?));
-        let face = Face::from_slice(data, 0)?;
-        Some(Self { id, face })
+        let font = harfrust::Font::new(&data[..], 0)?;
+        let font = Self { id, font };
+        font.images()?;
+        Some(font)
+    }
+
+    /// The largest images in the font. Nothing if it has none in colour.
+    fn images(&self) -> Option<Strike<'_>> {
+        let images = self.font.bitmap_strikes().select(None)?;
+        (images.source() == BitmapSource::Cbdt).then_some(images)
     }
 
     pub fn id(&self) -> &FontId {
@@ -82,7 +89,7 @@ impl Font {
 
     /// A square image as pre-multiplied BGRA. Nothing if the font does not have the emoji.
     pub fn render(&self, text: &str, px: u32, resizer: &mut fir::Resizer) -> Option<Box<[u8]>> {
-        let source = decode(&self.glyph(text)?)?;
+        let source = decode(self.glyph(text)?)?;
 
         let scale = f64::from(px) / f64::from(source.width().max(source.height()));
         let scaled = |length: u32| ((f64::from(length) * scale).round() as u32).clamp(1, px);
@@ -108,25 +115,30 @@ impl Font {
         Some(out)
     }
 
-    /// The image of an emoji that the font draws as one piece.
-    fn glyph(&self, text: &str) -> Option<RasterGlyphImage<'_>> {
-        let mut buffer = UnicodeBuffer::new();
+    /// The PNG image of an emoji that the font draws as one piece.
+    fn glyph(&self, text: &str) -> Option<&[u8]> {
+        let mut buffer = Buffer::new();
         buffer.push_str(text);
-        let shaped = rustybuzz::shape(&self.face, &[], buffer);
+        buffer.guess_segment_properties();
+        let font = ShaperFont::new(&self.font);
+        shape(&font, &mut buffer, ShapeOptions::default()).ok()?;
+        let images = self.images()?;
         let mut image = None;
-        for info in shaped.glyph_infos() {
-            let id = GlyphId(u16::try_from(info.glyph_id).ok()?);
-            if id.0 == 0 {
+        for info in buffer.glyph_infos() {
+            if info.glyph_id == 0 {
                 return None;
             }
             // Glyphs without an image are invisible, such as a left-over variation selector.
-            if let Some(found) = self.face.glyph_raster_image(id, STRIKE)
+            if let Some(found) = images.get(GlyphId::new(info.glyph_id))
                 && image.replace(found).is_some()
             {
                 return None;
             }
         }
-        image.filter(|image| image.format == RasterImageFormat::PNG)
+        match image?.pixels() {
+            Pixels::Png(data) => Some(data),
+            _ => None,
+        }
     }
 }
 
@@ -153,21 +165,29 @@ fn collect(folder: &Path, depth: u32, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// The version of the font, higher is newer. Nothing if it has no PNG images.
 fn revision(path: &Path) -> Option<u32> {
     let data = map(&File::open(path).ok()?).ok()?;
-    face_revision(&Face::from_slice(&data, 0)?)
-}
-
-/// The version of the font, higher is newer. Nothing if it has no PNG images.
-fn face_revision(face: &Face) -> Option<u32> {
-    face.tables().cbdt?;
-    let head = face.raw_face().table(Tag::from_bytes(b"head"))?;
+    table(&data, b"CBDT")?;
+    let head = table(&data, b"head")?;
     Some(u32::from_be_bytes(*head.get(4..)?.first_chunk()?))
 }
 
+/// One table of a font file, which starts with a list of them.
+fn table<'a>(data: &'a [u8], name: &[u8; 4]) -> Option<&'a [u8]> {
+    let count = u16::from_be_bytes(*data.get(4..)?.first_chunk()?);
+    let entries = data.get(12..)?.as_chunks::<16>().0;
+    let entry = entries
+        .iter()
+        .take(count.into())
+        .find(|entry| entry.starts_with(name))?;
+    let offset = u32::from_be_bytes(*entry[8..].first_chunk()?);
+    data.get(offset as usize..)
+}
+
 /// Unpacks a PNG to pre-multiplied BGRA.
-fn decode(glyph: &RasterGlyphImage) -> Option<fir::images::Image<'static>> {
-    let mut decoder = png::Decoder::new(io::Cursor::new(glyph.data));
+fn decode(data: &[u8]) -> Option<fir::images::Image<'static>> {
+    let mut decoder = png::Decoder::new(io::Cursor::new(data));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
     let mut reader = decoder.read_info().ok()?;
     let mut pixels = vec![0; reader.output_buffer_size()?];

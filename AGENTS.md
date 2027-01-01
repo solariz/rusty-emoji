@@ -93,7 +93,7 @@ the top of the file for what it needs. Dragging and Plasma's clipboard still nee
 tests/session.py
 ```
 
-GitHub runs all of them for every push and once a week, on all Ubuntu releases that get a package, and looks for known
+GitHub runs all of them for every push and once a week, on every system that gets the package, and looks for known
 security holes in our crates: [.github/workflows/build.yml](.github/workflows/build.yml).
 
 ## Releases
@@ -102,9 +102,9 @@ Set the version in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and b
 that has no tag yet is a release. With a hyphen, such as `0.2.0-rc.1`, it is a pre-release. Never create the tag by hand,
 or GitHub takes the version as published.
 
-If all checks pass, GitHub creates the tag and publishes the packages, the archive and their checksums. For a new Ubuntu
-release, add its container to both lists in the workflow. The archive comes from the oldest one, because newer systems can
-run it too.
+If all checks pass, GitHub creates the tag and publishes the package, the archive and their checksums. They are built on
+the oldest Ubuntu we support, because newer systems can run them too. For a new Debian or Ubuntu release, add it to the
+`install` job in the workflow, which tests them there.
 
 ## Traps
 
@@ -113,6 +113,8 @@ run it too.
   Qt reads the list of all fonts before the first frame, which we cannot avoid. A thread starts that while Qt starts.
 - **Plasma's clipboard asks several times.** If we exit after its first read, it keeps nothing. Hence the wait for 50 ms of
   silence.
+- **Qt can hang while it ends its Wayland threads**, if the compositor sends something at that moment, for example the
+  release of `Enter`. So we never destroy the `QApplication`, and end the program with `ui_exit()`.
 - **KWin's input interface** is private to KDE and may change. Version 5 is the highest that our crate knows, so never ask
   for more. Do not send emojis as key symbols, KWin needs them in the keyboard layout.
 - **Scale:** before the first paint, Qt reports whole numbers only, for example 2 on a 150 % screen.

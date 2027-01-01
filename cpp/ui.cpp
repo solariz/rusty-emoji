@@ -13,6 +13,7 @@
 #include <QToolTip>
 #include <QWindow>
 
+#include <cstdlib>
 #include <thread>
 #include <utility>
 
@@ -517,7 +518,9 @@ int32_t ui_run(const UiInit *init)
     QApplication::setStyle(QStringLiteral("Fusion"));
     // Takes several ms and would otherwise follow Qt's own start.
     std::thread fonts([] { FcInit(); });
-    Application app(argc, argv);
+    // Never destroyed: Qt ends its threads then, and hangs if the compositor sends something at that moment.
+    // The emoji would be lost and the program would stay. See ui_exit().
+    new Application(argc, argv);
     fonts.join();
 
     const QPalette palette = darkPalette(accentColor());
@@ -541,12 +544,22 @@ int32_t ui_run(const UiInit *init)
         }
     }
 
-    PickerWindow window(*init);
-    s_window = &window;
-    window.show();
-    const int32_t result = QApplication::exec();
-    s_window = nullptr;
+    int32_t result = 0;
+    {
+        PickerWindow window(*init);
+        s_window = &window;
+        window.show();
+        result = QApplication::exec();
+        s_window = nullptr;
+    }
+    // The compositor must know that the window is gone, or it would send us the keys that insert the emoji.
+    QGuiApplication::sync();
     return result;
+}
+
+void ui_exit(int32_t code)
+{
+    std::_Exit(code);
 }
 
 void ui_close()

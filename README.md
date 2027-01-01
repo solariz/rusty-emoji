@@ -34,7 +34,7 @@ possible, the emoji stays on the clipboard and you paste it yourself.
 ## Building
 
 You need Rust 1.101 or newer. If your distribution's packages are older, use [rustup](https://rustup.rs). On Ubuntu 26.04 and
-later, install the other packages with:
+later and on Debian 14, install the other packages with:
 
 ```sh
 sudo apt install git g++ pkgconf qt6-base-dev liblayershellqtinterface-dev fonts-noto-color-emoji
@@ -47,13 +47,14 @@ The first build downloads the Rust libraries, so it needs a network connection.
 
 ## Installing
 
-Each [release](https://github.com/solariz/rusty-emoji/releases) has packages for Ubuntu 26.04 and 26.10, and an archive
-for other systems, all for x86-64. KDE's window manager lets a program insert text only if it is registered, which both do.
+Each [release](https://github.com/solariz/rusty-emoji/releases) has one package for Ubuntu 26.04 and later and for
+Debian 14 (Forky), and an archive for other systems, both for x86-64. KDE's window manager lets a program insert text
+only if it is registered, which both do.
 
 **As a package**, for all users:
 
 ```sh
-sudo apt install ./rusty-emoji_*_ubuntu26.10_amd64.deb
+sudo apt install ./rusty-emoji_*_amd64.deb
 ```
 
 **From the archive**, only for you and without root. It needs Qt 6.10, LayerShellQt and the emoji font from your

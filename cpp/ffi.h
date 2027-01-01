@@ -47,6 +47,8 @@ struct UiOption {
 
 // C++, called by Rust. Main thread only, except ui_wake().
 int32_t ui_run(const UiInit *init);
+// Ends the program at once. A normal exit would clean up Qt while its threads are still running.
+[[noreturn]] void ui_exit(int32_t code);
 void ui_close();
 void ui_wake();
 void ui_refresh(); // keeps the focused cell and the scroll position

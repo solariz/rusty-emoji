@@ -76,6 +76,7 @@ struct UiInit {
 
 unsafe extern "C" {
     fn ui_run(init: *const UiInit) -> i32;
+    fn ui_exit(code: i32) -> !;
     fn ui_close();
     fn ui_refresh();
     fn ui_show_cells();
@@ -127,6 +128,12 @@ pub fn run(init: &Init) -> i32 {
     };
     // SAFETY: `init` and the texts it points to outlive the call, and we are on the main thread.
     unsafe { ui_run(&init) }
+}
+
+/// Ends the program after [`run`]. A normal exit would clean up Qt while its threads are still running.
+pub fn exit(code: i32) -> ! {
+    // SAFETY: takes no data and runs no code of ours.
+    unsafe { ui_exit(code) }
 }
 
 /// Closes the window, which ends [`run`]. Main thread only.

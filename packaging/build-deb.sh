@@ -1,11 +1,11 @@
 #!/bin/sh
-# Builds dist/rusty-emoji_<version>_<system>_<architecture>.deb for the system it runs on.
+# Builds dist/rusty-emoji_<version>_<architecture>.deb for this system and newer ones, Debian or Ubuntu.
 #
 #     packaging/build-deb.sh
 #
-# Needs dpkg-dev and python3 on top of what the program itself needs. The package names come from this
-# system's libraries, so build it on the release it is meant for. DEBFULLNAME and DEBEMAIL set the
-# maintainer.
+# Needs dpkg-dev and python3 on top of what the program itself needs. It asks for the libraries of this
+# system or newer ones, so build it on the oldest release it is meant for. DEBFULLNAME and DEBEMAIL set
+# the maintainer.
 set -eu
 umask 022
 
@@ -13,10 +13,8 @@ project=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$project"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 architecture=$(dpkg --print-architecture)
-system=$(. /etc/os-release && echo "$ID${VERSION_ID:-}")
-# "~" sorts before everything else, so 1.0.0~rc.1 is older than 1.0.0, and a system upgrade brings the
-# package of the newer system.
-package_version=$(echo "$version" | sed 's/-/~/')~$system
+# "~" sorts before everything else, so 1.0.0~rc.1 is older than 1.0.0.
+package_version=$(echo "$version" | sed 's/-/~/')
 maintainer="${DEBFULLNAME:-rusty-emoji} <${DEBEMAIL:-noreply@rusty-emoji.invalid}>"
 
 cargo build --release --locked
@@ -55,7 +53,7 @@ Description: fast emoji picker for KDE Plasma
 CONTROL
 
 mkdir -p dist
-package=dist/rusty-emoji_${version}_${system}_$architecture.deb
+package=dist/rusty-emoji_${version}_$architecture.deb
 # Debian and Ubuntu have different defaults for the compression, and both know xz.
 dpkg-deb -Zxz --root-owner-group --build "$root" "$package"
 echo "Install it with: sudo apt install ./$package"

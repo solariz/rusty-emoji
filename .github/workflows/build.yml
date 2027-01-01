@@ -20,17 +20,11 @@ defaults:
 
 jobs:
   build:
-    name: Build on Ubuntu ${{ matrix.ubuntu }}
+    name: Build
     runs-on: ubuntu-latest
-    container: ubuntu:${{ matrix.ubuntu }}
+    # The oldest one that we support, because newer systems can run the result too.
+    container: ubuntu:26.04
     timeout-minutes: 30
-    strategy:
-      matrix:
-        include:
-          # The oldest one also makes the archive, because newer systems can run it too.
-          - ubuntu: "26.04"
-            archive: true
-          - ubuntu: "26.10"
     env:
       DEBIAN_FRONTEND: noninteractive
       # The packages of Ubuntu are too old. Must not be older than rust-version in Cargo.toml.
@@ -56,12 +50,11 @@ jobs:
         run: setpriv --bounding-set=-dac_override,-dac_read_search cargo test --locked
 
       - run: packaging/build-deb.sh
-      - if: matrix.archive
-        run: packaging/build-tar.sh
+      - run: packaging/build-tar.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ubuntu-${{ matrix.ubuntu }}
+          name: packages
           path: dist/*
           if-no-files-found: error
 
@@ -79,16 +72,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo-audit audit
 
-  # On a fresh system, so that a missing dependency shows up.
+  # On every system that we support. They are fresh, so that a missing dependency shows up.
   install:
-    name: Install and use on Ubuntu ${{ matrix.ubuntu }}
+    name: Install and use on ${{ matrix.system }}
     needs: build
     runs-on: ubuntu-latest
-    container: ubuntu:${{ matrix.ubuntu }}
+    container: ${{ matrix.system }}
     timeout-minutes: 15
     strategy:
       matrix:
-        ubuntu: ["26.04", "26.10"]
+        system: ["ubuntu:26.04", "ubuntu:26.10", "debian:forky"]
     env:
       DEBIAN_FRONTEND: noninteractive
       # Otherwise a function that a library lacks would show up only when it is called.
@@ -98,14 +91,13 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: ubuntu-*
+          name: packages
           path: dist
-          merge-multiple: true
 
       - name: Install the package and start it
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ./dist/rusty-emoji_*_ubuntu${{ matrix.ubuntu }}_*.deb
+          apt-get install -y --no-install-recommends ./dist/rusty-emoji_*.deb
           rusty-emoji --version
           grep -q "Kevin Fischer" /usr/share/doc/rusty-emoji/copyright
 
@@ -119,7 +111,7 @@ jobs:
       # After the steps above, because these packages could hide a missing dependency.
       - name: Install what the session tests need
         run: |
-          apt-get install -y --no-install-recommends kwin-wayland qt6-wayland dbus-daemon python3-pyqt6
+          apt-get install -y --no-install-recommends kwin-wayland qt6-wayland dbus-daemon python3-pyqt6 libcap2-bin
           # The file asks for a privilege that containers do not have, and would not start.
           setcap -r "$(command -v kwin_wayland)"
 
@@ -146,9 +138,8 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: ubuntu-*
+          name: packages
           path: dist
-          merge-multiple: true
 
       - name: Publish
         env:
