@@ -1,11 +1,18 @@
 #include "paint.h"
 
+#include "fonts.h"
+
 #include <QAccessible>
 #include <QPainter>
 #include <QTextBoundaryFinder>
 #include <QWidget>
 
+#include <array>
 #include <cmath>
+#include <optional>
+
+// The shadow is this much lower than the box.
+constexpr qreal ShadowDown = 4;
 
 QColor accentColor()
 {
@@ -40,6 +47,33 @@ bool isVerbose()
 void say(const QString &text, bool isWarning)
 {
     rs_log(toUtf8(text.toUtf8()), isWarning);
+}
+
+constexpr char DBusAddress[] = "DBUS_SESSION_BUS_ADDRESS";
+static std::optional<QByteArray> s_hiddenAddress; // null if there was none
+
+void hideDBus()
+{
+    // These input methods cannot be reached in another way, and nobody could type without them.
+    for (const char *variable : {"QT_IM_MODULE", "QT_IM_MODULES"}) {
+        const QByteArray modules = qgetenv(variable);
+        if (modules.contains("ibus") || modules.contains("fcitx"))
+            return;
+    }
+    s_hiddenAddress = qgetenv(DBusAddress);
+    // Not unset, because Qt would then look for D-Bus in its usual place.
+    qputenv(DBusAddress, "disabled:");
+}
+
+void restoreDBus()
+{
+    if (!s_hiddenAddress)
+        return;
+    if (s_hiddenAddress->isNull())
+        qunsetenv(DBusAddress);
+    else
+        qputenv(DBusAddress, *s_hiddenAddress);
+    s_hiddenAddress.reset();
 }
 
 bool isAnnouncing()
@@ -82,6 +116,7 @@ void drawEmoji(QPainter &painter, uint32_t group, uint32_t index, const QRect &t
     const uint8_t *data = rs_image(group, index);
     if (!data) {
         const QString text = toQString(rs_image_text(group, index));
+        needFonts(text);
         QFont font = painter.font();
         painter.setPen(TextColor);
         if (!rs_is_kaomoji(group, index)) {
@@ -129,51 +164,75 @@ void paintHeader(QPainter &painter, QFont font, const QRect &line, const QString
     painter.drawText(line, Qt::AlignCenter, title);
 }
 
+// How far the corners of the shadow reach. Between them, it repeats.
+static int shadowCorner(int margin, int radius, qreal scale)
+{
+    return int(std::ceil((margin + radius + ShadowDown) * scale));
+}
+
 QImage makeShadow(const QSize &window, int margin, int radius, qreal scale)
 {
     constexpr qreal Opacity = 0.47;
     constexpr qreal Blur = 10; // standard deviation, which looks like a blur of 20
-    constexpr qreal Down = 4;
 
-    const QSize size = (QSizeF(window) * scale).toSize();
-    QImage image(size, QImage::Format_ARGB32_Premultiplied);
-    image.fill(Qt::transparent);
-    image.setDevicePixelRatio(scale);
-
+    const int height = (QSizeF(window) * scale).toSize().height();
     const QPointF center(window.width() / 2.0, window.height() / 2.0);
     const QPointF straight(center.x() - margin - radius, center.y() - margin - radius);
+    // Not std::hypot(), which takes several times as long. This is the slowest part of the first frame.
+    const auto toBox = [radius](qreal dx, qreal dy) {
+        const qreal right = qMax(dx, 0.0);
+        const qreal down = qMax(dy, 0.0);
+        return std::sqrt(right * right + down * down) + qMin(qMax(dx, dy), 0.0) - radius;
+    };
     const auto alpha = [&](int x, int y) {
         const QPointF point((x + 0.5) / scale, (y + 0.5) / scale);
-        // Distance to the edge of the shifted box, negative inside.
         const qreal dx = std::abs(point.x() - center.x()) - straight.x();
-        const qreal dy = std::abs(point.y() - Down - center.y()) - straight.y();
-        const qreal distance =
-            std::hypot(qMax(dx, 0.0), qMax(dy, 0.0)) + qMin(qMax(dx, dy), 0.0) - radius;
+        // Nobody sees what is behind the box. Two pixels of its soft edge are enough.
+        if (toBox(dx, std::abs(point.y() - center.y()) - straight.y()) < -2)
+            return 0;
+        // Distance to the edge of the shifted box, negative inside.
+        const qreal distance = toBox(dx, std::abs(point.y() - ShadowDown - center.y()) - straight.y());
         // The margin is narrower than the blur, so without this the shadow would end in a hard line.
         const qreal toEdge = qMin(qMin(point.x(), window.width() - point.x()),
                                   qMin(point.y(), window.height() - point.y()));
         const qreal fade = qBound(0.0, toEdge / margin, 1.0);
         const qreal strength = Opacity * 0.5 * std::erfc(distance / (Blur * M_SQRT2));
-        return uint(std::lround(255 * strength * fade * fade * (3 - 2 * fade)));
+        return int(std::lround(255 * strength * fade * fade * (3 - 2 * fade)));
     };
 
-    // Everything but the corners repeats, and the middle is hidden behind the box.
-    const int corner = int(std::ceil((margin + radius + Down) * scale));
-    const int edge = int(std::ceil((margin + 1) * scale));
-    for (int y = 0; y < size.height(); ++y) {
+    const int corner = shadowCorner(margin, radius, scale);
+    const int side = 2 * corner + 1;
+    QImage image(side, side, QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < side; ++y) {
         auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
-        const bool isCorner = y < corner || y >= size.height() - corner;
-        if (!isCorner && y > corner) {
-            std::copy_n(reinterpret_cast<const QRgb *>(image.constScanLine(y - 1)), size.width(), line);
-            continue;
-        }
-        const int columns = isCorner ? corner : edge;
-        for (int x = 0; x < columns; ++x) {
-            line[x] = qRgba(0, 0, 0, int(alpha(x, y)));
-            line[size.width() - 1 - x] = qRgba(0, 0, 0, int(alpha(size.width() - 1 - x, y)));
-        }
-        if (isCorner)
-            std::fill(line + corner, line + size.width() - corner, qRgba(0, 0, 0, int(alpha(corner, y))));
+        // The lower corners are at the other end of the window.
+        const int windowY = y <= corner ? y : height - side + y;
+        // Both sides are the same.
+        for (int x = 0; x <= corner; ++x)
+            line[x] = line[side - 1 - x] = qRgba(0, 0, 0, alpha(x, windowY));
     }
     return image;
+}
+
+void paintShadow(QPainter &painter, const QImage &shadow, const QSize &window, qreal scale)
+{
+    const QSize size = (QSizeF(window) * scale).toSize();
+    const int corner = shadow.width() / 2;
+    // In pixels: where each part starts in the window and in the image, and its size in both.
+    struct Part {
+        int to, from, toSize, fromSize;
+    };
+    const auto parts = [corner](int length) {
+        return std::array{Part{0, 0, corner, corner}, Part{corner, corner, length - 2 * corner, 1},
+                          Part{length - corner, corner + 1, corner, corner}};
+    };
+    for (const Part &row : parts(size.height())) {
+        for (const Part &column : parts(size.width())) {
+            // The middle is behind the box.
+            if (row.fromSize == 1 && column.fromSize == 1)
+                continue;
+            const QRectF target(column.to / scale, row.to / scale, column.toSize / scale, row.toSize / scale);
+            painter.drawImage(target, shadow, QRectF(column.from, row.from, column.fromSize, row.fromSize));
+        }
+    }
 }

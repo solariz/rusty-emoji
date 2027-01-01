@@ -59,11 +59,14 @@ and the number of runs.
 | `src/insert.rs` | Clipboard and inserting |
 | `src/text.rs` | All texts, English and German |
 | `cpp/ui.cpp`, `cpp/mover.cpp` | Window and keys, placing and dragging |
+| `cpp/fonts.cpp` | Which fonts Qt knows |
 | `cpp/grid.cpp`, `cpp/settings.cpp`, `cpp/widgets.cpp`, `cpp/paint.cpp` | Grid, settings panel, smaller parts, shared painting |
 
 ## Startup rules
 
 - Before the first frame, do only what that frame needs. No blocking D-Bus call of our own.
+- Keep `hideDBus()`. Qt would wait for several answers from D-Bus, most of them for screen readers. Starting fast is more
+  important for now.
 - Keep `QApplication::setDesktopSettingsAware(false)`. Without it Qt loads KDE's theme plugin, which nearly triples the
   launch time.
 - No stylesheets, no `QGraphicsEffect`, no QtSvg, no QtQuick.
@@ -110,7 +113,11 @@ the oldest Ubuntu we support, because newer systems can run them too. For a new 
 
 - **Fonts are slow.** A character that the interface font does not have can cost 15 to 30 ms at its first use, because Qt
   searches all fonts. So we draw arrows and icons ourselves, and load the fonts for kaomoji once the window has the focus.
-  Qt reads the list of all fonts before the first frame, which we cannot avoid. A thread starts that while Qt starts.
+  Qt registers every font it knows before the first frame, which took 30 ms with 3600 fonts. So `cpp/fonts.cpp` tells it
+  only about those we need, while Qt starts. Call `needFonts()` for every text that the user can bring in.
+  Reading all of fontconfig's settings takes 9 ms and sometimes 20, which held up Qt. So we read only some of them.
+- **Laptops are slow after a pause.** The processor needs a moment to wake up, and everything takes 2 to 4 times as long.
+  Measure with a pause of 3 seconds before each start too.
 - **Plasma's clipboard asks several times.** If we exit after its first read, it keeps nothing. Hence the wait for 50 ms of
   silence.
 - **Qt can hang while it ends its Wayland threads**, if the compositor sends something at that moment, for example the

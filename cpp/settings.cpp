@@ -242,6 +242,7 @@ QRect SettingsPanel::linkRect() const
 void SettingsPanel::openLink()
 {
     const QString address = toQString(rs_text(TextRepository));
+    restoreDBus();
     if (!QDesktopServices::openUrl(QUrl(address)) && isVerbose())
         say(u"cannot open " + address, true);
 }

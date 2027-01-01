@@ -36,7 +36,13 @@ void setVerbose(bool verbose);
 bool isVerbose();
 void say(const QString &text, bool isWarning = false);
 
-// Tells a screen reader, which cannot see what we paint ourselves.
+// Qt asks D-Bus several questions before the first frame, mainly for screen readers, and waits for each answer.
+// So it gets an address that leads nowhere. Call it before Qt starts.
+void hideDBus();
+// Call it before we start another program, which would inherit that address.
+void restoreDBus();
+
+// Tells a screen reader, which cannot see what we paint ourselves. Does nothing while D-Bus is hidden.
 bool isAnnouncing(); // whether a screen reader is there
 void announce(QWidget *widget, const QString &text);
 
@@ -50,5 +56,7 @@ void drawEmoji(QPainter &painter, uint32_t group, uint32_t index, const QRect &t
 // A small title with a line on both sides.
 void paintHeader(QPainter &painter, QFont font, const QRect &line, const QString &title);
 
-// The shadow of a rounded box that leaves `margin` free on each side of the window.
+// The shadow of a rounded box that leaves `margin` free on each side of the window. Holds only the corners and
+// one pixel between them, because most of a whole image would be empty.
 QImage makeShadow(const QSize &window, int margin, int radius, qreal scale);
+void paintShadow(QPainter &painter, const QImage &shadow, const QSize &window, qreal scale);

@@ -73,12 +73,15 @@ fn main() {
         cache: folder("XDG_CACHE_HOME", ".cache"),
         home,
     };
-    let position = app::start(folders, &look);
+    let (position, font_folders) = app::start(folders, &look);
     step.done(20, "settings, emoji list and image file");
 
+    let font_settings = state::font_settings();
     log!("starting Qt");
     let code = ffi::run(&ffi::Init {
         font: &look.font,
+        font_folders: &font_folders,
+        font_settings: &font_settings,
         position: position.as_ref(),
         verbose: log::is_on(),
     });

@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "rusty-emoji"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cc",
  "fast_image_resize",

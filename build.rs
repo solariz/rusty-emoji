@@ -38,6 +38,7 @@ fn main() {
         .includes(&qt.include_paths)
         .files([
             "cpp/ui.cpp",
+            "cpp/fonts.cpp",
             "cpp/grid.cpp",
             "cpp/mover.cpp",
             "cpp/widgets.cpp",

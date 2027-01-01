@@ -3,7 +3,8 @@
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::{fs, process};
+use std::time::Duration;
+use std::{env, fs, process};
 
 use serde_json::{Map, Value, json};
 
@@ -97,6 +98,49 @@ fn with_ending(path: &Path, ending: &str) -> PathBuf {
     let mut name = OsString::from(path);
     name.push(ending);
     name.into()
+}
+
+/// Remembers in which folders the interface font is. With thousands of fonts, looking for it takes longer
+/// than everything else before the first frame.
+pub struct FontFolders {
+    path: Option<PathBuf>,
+    font: String,
+}
+
+impl FontFolders {
+    /// Then we look everywhere again, because a newer version can be in another folder.
+    const MAX_AGE: Duration = Duration::from_hours(7 * 24);
+
+    pub fn new(cache_folder: Option<&Path>, font: &str) -> Self {
+        Self {
+            path: cache_folder.map(|folder| folder.join("font-folders.txt")),
+            font: font.to_owned(),
+        }
+    }
+
+    /// One per line. Empty if we do not know them.
+    pub fn load(&self) -> String {
+        self.read().unwrap_or_default()
+    }
+
+    fn read(&self) -> Option<String> {
+        let path = self.path.as_ref()?;
+        // A time in the future is an error too.
+        let age = fs::metadata(path).ok()?.modified().ok()?.elapsed().ok()?;
+        if age > Self::MAX_AGE {
+            return None;
+        }
+        let content = fs::read_to_string(path).ok()?;
+        let (font, folders) = content.split_once('\n')?;
+        (font == self.font).then(|| folders.trim_end().to_owned())
+    }
+
+    pub fn save(&self, folders: &str) -> io::Result<()> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        write(path, format!("{}\n{folders}\n", self.font).as_bytes())
+    }
 }
 
 pub struct Store {
@@ -260,11 +304,41 @@ fn texts(list: Option<&Value>) -> Vec<String> {
     texts
 }
 
+/// The files of fontconfig that matter for a single font, one per line. Most of the others say which
+/// font stands in for another, and reading them takes longer than all the rest. Empty if all are needed.
+pub fn font_settings() -> String {
+    let is_custom = ["FONTCONFIG_FILE", "FONTCONFIG_PATH", "FONTCONFIG_SYSROOT"]
+        .iter()
+        .any(|variable| env::var_os(variable).is_some());
+    if is_custom {
+        return String::new();
+    }
+    settings_in(Path::new("/etc/fonts/conf.d"))
+}
+
+fn settings_in(folder: &Path) -> String {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut files: Vec<_> = files
+        .filter(|file| matters_for_one_font(&file.file_name().to_string_lossy()))
+        .filter_map(|file| file.path().into_os_string().into_string().ok())
+        .collect();
+    files.sort_unstable();
+    files.join("\n")
+}
+
+/// The README in that folder says what the numbers mean: 30 to 49 and 60 to 69 are about families.
+fn matters_for_one_font(name: &str) -> bool {
+    name.ends_with(".conf")
+        && name.starts_with(|first: char| first.is_ascii_digit())
+        && !name.starts_with(['3', '4', '6'])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tiles::tests::TempDir;
     use std::os::unix::fs::PermissionsExt;
+    use std::time::SystemTime;
 
     fn load(folder: &TempDir) -> (Store, Stored) {
         Store::load(Some(folder.0.join("config")), Some(folder.0.join("state")))
@@ -288,6 +362,20 @@ mod tests {
 
     fn strings(texts: &[&str]) -> Vec<String> {
         texts.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn font_folders_come_back_only_for_the_same_font() {
+        let folder = TempDir::new("font-folders");
+        let fonts = |name| FontFolders::new(Some(&folder.0), name);
+        assert_eq!(fonts("Noto Sans").load(), "");
+        fonts("Noto Sans").save("/a b\n/c").unwrap();
+        assert_eq!(fonts("Noto Sans").load(), "/a b\n/c");
+        assert_eq!(fonts("Ubuntu").load(), "");
+        let file = fs::File::open(folder.0.join("font-folders.txt")).unwrap();
+        file.set_modified(SystemTime::now() - 2 * FontFolders::MAX_AGE)
+            .unwrap();
+        assert_eq!(fonts("Noto Sans").load(), "");
     }
 
     #[test]
@@ -475,5 +563,23 @@ mod tests {
             files(&folder.0.join("config")),
             ["config.json", "kaomoji.json"]
         );
+    }
+
+    #[test]
+    fn font_settings_leave_out_what_is_about_other_fonts() {
+        let folder = TempDir::new("font-settings");
+        for name in [
+            "50-user.conf",
+            "10-hinting.conf",
+            "45-latin.conf",
+            "65-x.conf",
+            "README",
+        ] {
+            fs::write(folder.0.join(name), "").unwrap();
+        }
+        let path = |name| folder.0.join(name).display().to_string();
+        let expected = [path("10-hinting.conf"), path("50-user.conf")].join("\n");
+        assert_eq!(settings_in(&folder.0), expected);
+        assert_eq!(settings_in(&folder.0.join("missing")), "");
     }
 }

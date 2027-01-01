@@ -17,7 +17,7 @@ makes the emoji images and takes 21 ms.
 - Last used emojis and favourites together in the first tab
 - Skin tone and gender
 - `Shift`+click several emojis to insert them together
-- Full keyboard control, and names are announced to screen readers
+- Full keyboard control
 - Optional tab with kaomoji, faces made of text
 - Dark look with your KDE accent colour, in English or German
 - Can be moved, and remembers its position if you want
@@ -114,7 +114,7 @@ what you search for. After `+++ App ready to use +++`, everything else happens i
 |---|---|
 | `~/.config/rusty-emoji` | Settings and favourites |
 | `~/.local/state/rusty-emoji` | Last used emojis |
-| `~/.cache/rusty-emoji` | Emoji images, 8 to 21 MB for each screen scale. Can be deleted at any time |
+| `~/.cache/rusty-emoji` | Emoji images, 8 to 21 MB for each screen scale, and where the interface font is. Can be deleted at any time |
 
 ## Developing
 
