@@ -161,7 +161,17 @@ pub fn after_first_frame() {
     let allowed = insert::is_allowed();
     match &allowed {
         Ok(true) => log!("KWin allows us to insert"),
-        Ok(false) => warning!("KWin does not allow us to insert, so emojis are only copied"),
+        Ok(false) => {
+            // No library or tool is missing, so say what KWin is waiting for.
+            let program = std::env::current_exe().unwrap_or_else(|_| "<full path>".into());
+            warning!(
+                "KWin does not allow us to insert, so emojis are only copied. It needs an installed \
+                 .desktop file with the lines \"Exec={}\" and \
+                 \"X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input\". Install the package, or run \
+                 install.sh from the archive, or tools/install-local.sh from the source code",
+                program.display()
+            );
+        }
         Err(error) => warning!("neither inserting nor copying will work: {error}"),
     }
     let allowed = allowed.unwrap_or(false);

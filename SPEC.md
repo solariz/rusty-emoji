@@ -178,7 +178,7 @@ X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input
 5. If nothing has read it after 1 second, continue as below, so that the user can paste by hand.
 
 We ask for the permission right after the first frame. If it is missing although "Insert directly" is on, a message says so
-before the first pick.
+before the first pick. The warning in the terminal also names the two lines with the real path, and how to install them.
 
 **Without permission, or if the emoji is only copied:** put the text on the clipboard without the mark. When the picker
 closes, wait until it has been read, 1 second at most, and then until nobody has asked for 50 ms. This needs a clipboard

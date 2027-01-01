@@ -1,6 +1,6 @@
 [package]
 name = "rusty-emoji"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.101"
 description = "A fast emoji picker for KDE Plasma 6 on Wayland"

@@ -191,7 +191,7 @@ static ENGLISH: Texts = Texts {
     close_to_insert: "Press Esc to insert",
     copied: "Copied",
     copy_failed: "Copying failed",
-    only_copied: "KWin does not allow inserting, so emojis are only copied",
+    only_copied: "Not registered with KWin, so emojis are only copied",
     no_font: "The font Noto Color Emoji is missing",
 
     page_help: "Help",
@@ -199,7 +199,7 @@ static ENGLISH: Texts = Texts {
     tone: "Skin tone",
     gender: "Gender",
     insert: ["Insert directly", "If off, a click only copies the emoji"],
-    insert_not_allowed: "KWin does not allow it yet, so emojis are only copied",
+    insert_not_allowed: "Not registered with KWin, so emojis are only copied",
     keep_open: "Keep open after selecting",
     keep_open_hints: [
         "Clicks collect, and closing inserts them all",
@@ -300,7 +300,7 @@ static GERMAN: Texts = Texts {
     close_to_insert: "Esc drücken zum Einfügen",
     copied: "Kopiert",
     copy_failed: "Kopieren fehlgeschlagen",
-    only_copied: "KWin erlaubt kein Einfügen, Emojis werden nur kopiert",
+    only_copied: "Nicht bei KWin registriert, Emojis werden nur kopiert",
     no_font: "Die Schrift Noto Color Emoji fehlt",
 
     page_help: "Hilfe",
@@ -311,7 +311,7 @@ static GERMAN: Texts = Texts {
         "Direkt einfügen",
         "Wenn aus: Ein Klick kopiert das Emoji nur",
     ],
-    insert_not_allowed: "KWin erlaubt es noch nicht, Emojis werden nur kopiert",
+    insert_not_allowed: "Nicht bei KWin registriert, Emojis werden nur kopiert",
     keep_open: "Nach dem Auswählen offen bleiben",
     keep_open_hints: [
         "Klicks sammeln, Schließen fügt alle ein",
