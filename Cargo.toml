@@ -32,11 +32,11 @@ bench = []
 
 [dependencies]
 fast_image_resize = { version = "6", features = ["only_u8x4"] }
+harfrust = "0.16"
 lz4_flex = { version = "1", default-features = false, features = ["alloc"] }
 memmap2 = "0.9"
 png = "0.18"
 rustix = { version = "1", features = ["event"] }
-rustybuzz = "0.20"
 serde_json = "1"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

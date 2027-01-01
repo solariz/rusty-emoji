@@ -127,11 +127,11 @@ pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 /// Everything from crates.io that is in the program. A test makes sure that our own dependencies are
 /// there, and `packaging/licences.py` compares it with all of them.
 const LIBRARIES: &str = "\
-adler2, bitflags, bytemuck, cfg-if, core_maths, crc32fast, downcast-rs, fast_image_resize, \
-fdeflate, flate2, itoa, libc, libm, linux-raw-sys, log, lz4_flex, memchr, memmap2, miniz_oxide, \
-num-traits, png, rustix, rustybuzz, serde_core, serde_json, simd-adler32, smallvec, thiserror, \
-ttf-parser, unicode-bidi-mirroring, unicode-ccc, unicode-properties, unicode-script, \
-wayland-backend, wayland-client, wayland-protocols, wayland-protocols-plasma, wayland-sys, zmij";
+adler2, bitflags, bytemuck, cfg-if, crc32fast, downcast-rs, fast_image_resize, fdeflate, flate2, \
+foldhash, font-types, harfrust, itoa, libc, linux-raw-sys, lz4_flex, memchr, memmap2, \
+miniz_oxide, num-traits, once_cell, png, read-fonts, rustix, serde_core, serde_json, \
+simd-adler32, smallvec, stable_deref_trait, thiserror, wayland-backend, wayland-client, \
+wayland-protocols, wayland-protocols-plasma, wayland-sys, yoke, zerofrom, zmij";
 
 impl Texts {
     pub fn help_step(&self, index: usize, inserts: bool) -> Option<&'static str> {
