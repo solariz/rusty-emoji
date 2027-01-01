@@ -30,7 +30,7 @@ FIRST_CELL = (40, 125)
 # The window that gets the emojis. It prints its whole text after each change.
 TARGET = """
 import json, sys
-from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtWidgets import QApplication, QPlainTextEdit
 
 def tell(**what):
@@ -43,14 +43,23 @@ class Target(QPlainTextEdit):
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
         tell(focus=False)
+    def event(self, event):
+        # Comes before shortcuts and paste. If a test fails, this shows how far the keys got.
+        if event.type() == QEvent.Type.ShortcutOverride:
+            tell(key=event.key(), modifiers=event.modifiers().value, active=self.isActiveWindow())
+        return super().event(event)
+    def keyPressEvent(self, event):
+        # Like a terminal. Not a QShortcut: on a very busy system, Qt ignores one that comes right after the focus.
+        both = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+        if event.key() == Qt.Key.Key_V and event.modifiers() == both:
+            tell(terminal=True)
+            self.paste()
+        else:
+            super().keyPressEvent(event)
 
 app = QApplication(sys.argv)
 target = Target()
 target.textChanged.connect(lambda: tell(text=target.toPlainText()))
-def terminal_paste():
-    tell(terminal=True)
-    target.paste()
-QShortcut(QKeySequence("Ctrl+Shift+V"), target, terminal_paste)
 target.showMaximized()
 app.exec()
 """
@@ -158,11 +167,17 @@ def wait_until(condition, what):
         time.sleep(0.01)
 
 
+def is_listening(path):
+    # The file is there a moment before KWin listens.
+    with socket.socket(socket.AF_UNIX) as client:
+        return client.connect_ex(str(path)) == 0
+
+
 def start_session():
     global folder, environment, kwin, keys
     folder = pathlib.Path(tempfile.mkdtemp(prefix="rusty-emoji-test-"))
     unittest.addModuleCleanup(shutil.rmtree, folder, ignore_errors=True)
-    for name in ("runtime", "home", "data/applications", "etc/menus", "cache"):
+    for name in ("runtime", "home", "kwin", "data/applications", "etc/menus", "cache"):
         (folder / name).mkdir(parents=True, mode=0o700)
     home_data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     system_data = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
@@ -201,11 +216,13 @@ def start_session():
     session = {name: value for name, value in environment.items() if name != "WAYLAND_DISPLAY"}
     # Painting without a graphics card. A session of its own, so that we can end all of it.
     session["KWIN_COMPOSE"] = "Q"
+    # KWin writes its settings whenever it likes, and the tests empty the other folder.
+    session |= {"HOME": str(folder / "kwin"), "XDG_CONFIG_HOME": str(folder / "kwin/.config")}
     kwin = subprocess.Popen(command, env=session, stdout=log, stderr=log, start_new_session=True)
     unittest.addModuleCleanup(stop_session)
     path = folder / "runtime" / SOCKET
     try:
-        wait_until(lambda: path.exists() or kwin.poll() is not None, "KWin does not start")
+        wait_until(lambda: is_listening(path) or kwin.poll() is not None, "KWin does not start")
         keys = Input(str(path))
         unittest.addModuleCleanup(keys.socket.close)
     except Exception as error:
@@ -233,6 +250,7 @@ class Picker:
             [program or PROGRAM, "--verbose"], env=environment, stderr=subprocess.PIPE, text=True
         )
         test.addCleanup(self._clean_up)
+        test.picker = self
         self.output = Lines(self.process.stderr)
         self.output.wait(lambda line: "+++ App ready to use +++" in line, "ready message")
 
@@ -274,7 +292,11 @@ class SessionTest(unittest.TestCase):
         return next((text for text in reversed(texts) if text is not None), "")
 
     def assertArrives(self, text):
-        wait_until(lambda: self.text() == text, f"expected {text!r}, the other window has {self.text()!r}")
+        try:
+            wait_until(lambda: self.text() == text, f"expected {text!r}")
+        except AssertionError as error:
+            told = "\n".join([*self.target.lines, "and the program said:", *self.picker.output.lines])
+            raise AssertionError(f"{error}, but the other window said:\n{told}") from None
 
     def assertNothingArrives(self):
         time.sleep(0.3)

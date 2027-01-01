@@ -74,14 +74,14 @@ jobs:
 
   # On every system that we support. They are fresh, so that a missing dependency shows up.
   install:
-    name: Install and use on Ubuntu ${{ matrix.ubuntu }}
+    name: Install and use on ${{ matrix.system }}
     needs: build
     runs-on: ubuntu-latest
-    container: ubuntu:${{ matrix.ubuntu }}
+    container: ${{ matrix.system }}
     timeout-minutes: 15
     strategy:
       matrix:
-        ubuntu: ["26.04", "26.10"]
+        system: ["ubuntu:26.04", "ubuntu:26.10", "debian:forky"]
     env:
       DEBIAN_FRONTEND: noninteractive
       # Otherwise a function that a library lacks would show up only when it is called.
@@ -111,7 +111,7 @@ jobs:
       # After the steps above, because these packages could hide a missing dependency.
       - name: Install what the session tests need
         run: |
-          apt-get install -y --no-install-recommends kwin-wayland qt6-wayland dbus-daemon python3-pyqt6
+          apt-get install -y --no-install-recommends kwin-wayland qt6-wayland dbus-daemon python3-pyqt6 libcap2-bin
           # The file asks for a privilege that containers do not have, and would not start.
           setcap -r "$(command -v kwin_wayland)"
 
